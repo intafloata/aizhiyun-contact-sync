@@ -1,0 +1,21 @@
+{
+  "name": "aizhiyun-contact-e2e-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "华为与 iPhone 端到端加密通讯录同步 App（Capacitor 工程）",
+  "scripts": {
+    "test": "node test/e2e.test.js",
+    "cap:add:ios": "npx cap add ios",
+    "cap:add:android": "npx cap add android",
+    "cap:sync": "npx cap sync"
+  },
+  "dependencies": {
+    "@capacitor-community/contacts": "^8.0.0",
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.0.0",
+    "@capacitor/cli": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
+  }
+}

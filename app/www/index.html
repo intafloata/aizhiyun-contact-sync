@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>端到端加密通讯录同步 · 演示端</title>
+<style>
+  :root { --bg:#f5f7f9; --card:#fff; --line:#e2e8ef; --text:#1a2430; --sub:#6b7787; --accent:#0b7357; --warn:#b45309; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; font-size:14px; line-height:1.55; }
+  .wrap { max-width:960px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  .lead { color:var(--sub); margin:0 0 16px; font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  @media(max-width:720px){ .grid{grid-template-columns:1fr;} }
+  label { display:block; font-size:12px; color:var(--sub); margin-bottom:4px; }
+  input { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-size:13px; font-family:inherit; outline:none; }
+  input:focus { border-color:var(--accent); }
+  button { border:none; border-radius:8px; padding:9px 14px; font-size:13px; cursor:pointer; font-weight:600; }
+  .primary { background:var(--accent); color:#fff; }
+  .ghost { background:#fff; color:var(--sub); border:1px solid var(--line); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+  .status { display:inline-block; padding:3px 10px; border-radius:999px; background:#eef2f6; color:var(--sub); font-size:12px; }
+  .status.on { background:#e6f4ef; color:var(--accent); }
+  .status.err { background:#fdecea; color:#b91c1c; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th,td { text-align:left; padding:8px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { color:var(--sub); font-size:12px; }
+  .mono { font-family:Consolas,Menlo,monospace; font-size:12px; word-break:break-all; }
+  .tag { display:inline-block; background:#eef2f6; color:var(--sub); border-radius:5px; padding:1px 6px; font-size:11px; margin-right:4px; }
+  .note { color:var(--warn); font-size:12px; margin-top:8px; }
+  .resolve { background:#fff; border:1px solid var(--accent); color:var(--accent); border-radius:5px; padding:3px 8px; font-size:11px; cursor:pointer; }
+  .log { max-height:180px; overflow:auto; font-family:Consolas,Menlo,monospace; font-size:12px; color:var(--sub); background:#fafbfc; border-radius:8px; padding:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>端到端加密通讯录同步 · 演示端</h1>
+  <p class="lead">两台手机各装一个这样的 App。密钥由「房间号 + 共享口令」在手机本地派生，服务器只见密文。</p>
+
+  <div class="card">
+    <h2 style="font-size:14px;margin:0 0 10px;">① 配对</h2>
+    <div class="grid">
+      <div><label>转发服务器（WebSocket）</label><input id="url" value="wss://aimachines.com.cn/csync/ws"></div>
+      <div><label>设备名（两台必须不同）</label><input id="device" value="iPhone"></div>
+      <div><label>房间号（6 位大写字母/数字）</label><input id="room" value="ABC123" maxlength="6"></div>
+      <div><label>共享口令（两端相同，不发给服务器）</label><input id="secret" type="password" value="change-me"></div>
+    </div>
+    <div class="row">
+      <button class="primary" id="btn-connect">连接并等待对端</button>
+      <button class="primary" id="btn-sync" disabled>立即同步</button>
+      <button class="primary" id="btn-apply" disabled>确认应用变更</button>
+      <span class="status" id="status">未连接</span>
+    </div>
+    <div class="note">演示端用浏览器 localStorage 模拟本机通讯录；原生 App 版会替换为系统通讯录读写适配器。</div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:14px;margin:0 0 10px;">② 本机通讯录 <span id="count" class="tag">0</span></h2>
+    <div class="grid">
+      <div><label>姓名</label><input id="f-name" placeholder="张三"></div>
+      <div><label>手机</label><input id="f-phone" placeholder="13800000001"></div>
+      <div><label>邮箱</label><input id="f-email" placeholder="可选"></div>
+      <div><label>单位</label><input id="f-org" placeholder="可选"></div>
+    </div>
+    <div class="row"><button class="ghost" id="btn-add">＋ 添加联系人</button></div>
+    <table>
+      <thead><tr><th>姓名</th><th>电话</th><th>邮箱</th><th>单位</th><th>更新时间</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:14px;margin:0 0 10px;">③ 同步分析 / 冲突</h2>
+    <div id="plan">尚未同步。</div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:14px;margin:0 0 10px;">④ 重复联系人检查</h2>
+    <div class="row"><button class="ghost" id="btn-dups">检查本机重复联系人</button></div>
+    <div id="dups">尚未检查。</div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:14px;margin:0 0 10px;">⑤ 服务器看到的密文（原文不可见）</h2>
+    <div class="log" id="log">—</div>
+  </div>
+</div>
+
+<script type="module" src="native.js"></script>
+<script src="core.js"></script>
+<script src="contacts-adapter.js"></script>
+<script>
+(function(){
+  'use strict';
+  var S = window.SyncCore;
+  var client = null, key = null, contacts = [], lastSeenCipher = '', currentConflicts = [], pendingPlan = null;
+  var STORE_KEY = 'e2e-demo-contacts';
+  var nativeMode = false;
+
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function log(msg){ var el=$('log'); el.textContent = msg + '\n' + el.textContent; }
+  function setStatus(text, cls){ var s=$('status'); s.textContent=text; s.className='status '+(cls||''); }
+
+  async function load(){
+    if(nativeMode && window.NativeContacts){
+      contacts = await window.NativeContacts.read();
+    } else {
+      try { contacts = JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch(e){ contacts=[]; }
+      if(!contacts.length){
+        contacts = [
+          {id:'p:13800000001', name:'张三', phones:['13800000001'], emails:[], org:'玖智科技', note:'', updatedAt:'2026-12-18T09:00:00.000Z'},
+          {id:'p:13900009999', name:'李四', phones:['13900009999'], emails:['lisi@example.com'], org:'爱智运', note:'', updatedAt:'2026-12-18T09:05:00.000Z'}
+        ];
+        save();
+      }
+    }
+    render();
+  }
+  function save(){ if(!nativeMode) localStorage.setItem(STORE_KEY, JSON.stringify(contacts)); }
+  function render(){
+    $('count').textContent = contacts.length;
+    $('tbody').innerHTML = contacts.map(function(c){
+      return '<tr><td>'+esc(c.name)+'</td><td class="mono">'+esc((c.phones||[]).join(', '))+'</td><td class="mono">'+esc((c.emails||[]).join(', '))+'</td><td>'+esc(c.org||'—')+'</td><td>'+esc((c.updatedAt||'').slice(5,16).replace('T',' '))+'</td></tr>';
+    }).join('');
+  }
+
+  function showPlan(result){
+    currentConflicts = result.conflicts || [];
+    var s = result.summary;
+    var parts = ['新增 '+s.add, '更新 '+s.update, '删除 '+s.remove, '无变化 '+s.unchanged, '冲突 '+s.conflict];
+    var html = '<p>'+parts.join(' · ')+'</p>';
+    if(result.conflicts.length){
+      html += '<table><thead><tr><th>联系人</th><th>本机版本</th><th>对端版本</th><th>处理</th></tr></thead><tbody>';
+      result.conflicts.forEach(function(c){
+        html += '<tr><td>'+esc(c.local.name)+'</td><td>'+esc(c.local.org||'—')+'</td><td>'+esc(c.remote.org||'—')+'</td><td><button class="resolve" data-id="'+esc(c.id)+'" data-keep="local">保留本机</button> <button class="resolve" data-id="'+esc(c.id)+'" data-keep="remote">保留对端</button></td></tr>';
+      });
+      html += '</tbody></table><div class="note">冲突未自动覆盖，需要在 App 里人工选择保留哪一版。</div>';
+    }
+    $('plan').innerHTML = html;
+  }
+
+  async function onPlain(plain, from){
+    log('收到来自 '+from+' 的密文，解密成功：type='+plain.type);
+    if(plain.type === 'snapshot'){
+      var myTomb = nativeMode && window.NativeContacts ? window.NativeContacts.tombstones() : [];
+      var result = S.merge(contacts, plain.contacts, myTomb, plain.tombstones || []);
+      pendingPlan = result;
+      showPlan(result);
+      var risk = S.assessRisk(result);
+      $('btn-apply').disabled = false;
+      log('分析完成：将更新 '+risk.adds+' 条、删除本机 '+risk.localDeletes+' 条、冲突 '+result.conflicts.length+' 条；等待确认后应用');
+      if(risk.highRisk) alert('高风险同步：将删除本机 '+risk.localDeletes+' 个联系人，涉及 '+risk.total+' 项变更。请核对后再点「确认应用变更」。');
+    }
+  }
+
+  $('btn-connect').onclick = async function(){
+    var room = $('room').value.trim().toUpperCase();
+    if(!/^[A-Z0-9]{6}$/.test(room)){ alert('房间号必须是 6 位大写字母或数字'); return; }
+    key = await S.deriveKey(room, $('secret').value);
+    client = new S.RelayClient({ url:$('url').value.trim(), room:room, device:$('device').value.trim(), key:key, onPlain:onPlain,
+      onStatus:function(st){ if(st.state==='paired'){ setStatus('已配对：'+st.peer,'on'); $('btn-sync').disabled=false; }
+        else if(st.state==='waiting'){ setStatus('等待对端加入…'); }
+        else { setStatus('错误：'+st.code,'err'); } } });
+    setStatus('连接中…');
+    try { await client.connect(); }
+    catch(e){ setStatus('连接失败：'+e.message,'err'); log('连接失败：'+e.message); }
+  };
+
+  $('btn-sync').onclick = async function(){
+    if(!client || !client.peer){ alert('请先连接并等待对端'); return; }
+    var snap = S.snapshot(contacts, $('device').value, ++client.seq, window.NativeContacts ? window.NativeContacts.tombstones() : []);
+    var cipher = await client.sendPlain(snap);
+    lastSeenCipher = cipher;
+    log('已发送本机快照；服务器可见密文：'+cipher.slice(0,48)+'…');
+  };
+
+  $('btn-add').onclick = async function(){
+    var name=$('f-name').value.trim(), phone=$('f-phone').value.trim();
+    if(!name || !phone){ alert('姓名和手机必填'); return; }
+    var c = S.canonical({ name:name, phones:[phone], emails:[$('f-email').value.trim()].filter(Boolean), org:$('f-org').value.trim(), note:'', updatedAt:new Date().toISOString() });
+    if(nativeMode && window.NativeContacts){
+      await window.NativeContacts.create(c);
+      contacts = await window.NativeContacts.read();
+    } else {
+      contacts.push(c); save();
+    }
+    render();
+    $('f-name').value=$('f-phone').value=$('f-email').value=$('f-org').value='';
+  };
+
+  $('plan').addEventListener('click', async function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('.resolve') : null;
+    if(!b) return;
+    var id = b.getAttribute('data-id'), keep = b.getAttribute('data-keep');
+    var c = currentConflicts.find(function(x){ return x.id === id; });
+    if(!c) return;
+    var chosen = S.canonical(Object.assign({}, keep === 'local' ? c.local : c.remote, { updatedAt: new Date().toISOString() }));
+    if(nativeMode && window.NativeContacts){
+      await window.NativeContacts.apply([{ action:'upsert', contact:chosen }]);
+      contacts = await window.NativeContacts.read();
+    } else {
+      contacts = S.applyActions(contacts, [{ action:'upsert', contact:chosen }]);
+      save();
+    }
+    currentConflicts = currentConflicts.filter(function(x){ return x.id !== id; });
+    render();
+    showPlan({ summary:{ add:0, update:1, remove:0, unchanged:0, conflict:currentConflicts.length }, conflicts:currentConflicts });
+    log('冲突已解决：'+chosen.name+' 保留'+(keep === 'local' ? '本机' : '对端')+'版本');
+    if(client && client.peer){
+      await client.sendPlain(S.snapshot(contacts, $('device').value, ++client.seq, window.NativeContacts ? window.NativeContacts.tombstones() : []));
+      log('已把解决结果同步给对端');
+    }
+  });
+
+  $('btn-apply').onclick = async function(){
+    if(!pendingPlan || !client || !client.peer){ alert('没有待应用的变更，或尚未配对'); return; }
+    var risk = S.assessRisk(pendingPlan);
+    if(risk.localDeletes > 0 && !confirm('将删除本机 '+risk.localDeletes+' 个联系人，确定继续吗？')) return;
+    if(nativeMode && window.NativeContacts){
+      var applied = await window.NativeContacts.apply(pendingPlan.applyToLocal);
+      log('已写入手机通讯录：新增/更新 '+applied.upsert+'，删除 '+applied.delete+'，失败 '+applied.failed+'；本地备份时间 '+(applied.backupAt||'—'));
+      contacts = await window.NativeContacts.read();
+    } else {
+      contacts = S.applyActions(contacts, pendingPlan.applyToLocal);
+      save();
+    }
+    render();
+    var myTomb = nativeMode && window.NativeContacts ? window.NativeContacts.tombstones() : [];
+    var mine = S.snapshot(contacts, $('device').value, ++client.seq, myTomb);
+    await client.sendPlain(mine);
+    pendingPlan = null;
+    $('btn-apply').disabled = true;
+    log('已把应用后的本机快照回传给对端');
+  };
+
+  $('btn-dups').onclick = async function(){
+    var list = nativeMode && window.NativeContacts ? await window.NativeContacts.readRaw() : contacts;
+    var groups = S.findDuplicates(list);
+    if(!groups.length){ $('dups').innerHTML = '<p>未发现重复联系人。</p>'; return; }
+    var html = '';
+    groups.forEach(function(g,gi){
+      html += '<div style="border-top:1px dashed var(--line);padding:8px 0;"><b>重复组 '+(gi+1)+'</b>';
+      g.contacts.forEach(function(c,ci){
+        html += '<div><label style="display:inline-flex;gap:6px;align-items:center;"><input type="radio" name="keep-'+gi+'" value="'+ci+'" '+(ci===0?'checked':'')+'> 保留：'+esc(c.name)+' · '+esc((c.phones||[]).join(','))+(c.org?' · '+esc(c.org):'')+'</label></div>';
+      });
+      html += '<button class="resolve" data-group="'+gi+'">合并为所选联系人</button></div>';
+    });
+    $('dups').innerHTML = html;
+    $('dups')._groups = groups;
+  };
+
+  $('dups').addEventListener('click', async function(ev){
+    var b = ev.target && ev.target.closest ? ev.target.closest('.resolve') : null;
+    if(!b) return;
+    var gi = Number(b.getAttribute('data-group')), groups = this._groups || [];
+    var g = groups[gi]; if(!g) return;
+    var radio = document.querySelector('input[name="keep-'+gi+'"]:checked');
+    var chosenIdx = Number(radio ? radio.value : 0);
+    var keeper = g.contacts[chosenIdx];
+    var others = g.contacts.filter(function(_,i){ return i !== chosenIdx; });
+    var merged = S.canonical({
+      id: keeper.id, name: keeper.name,
+      phones: [].concat.apply([], g.contacts.map(function(c){ return c.phones || []; })),
+      emails: [].concat.apply([], g.contacts.map(function(c){ return c.emails || []; })),
+      org: keeper.org || (g.contacts.map(function(c){ return c.org; }).find(Boolean) || ''),
+      note: keeper.note || '', updatedAt: new Date().toISOString()
+    });
+    if(nativeMode && window.NativeContacts){
+      window.NativeContacts.backup(await window.NativeContacts.readRaw());
+      for(var i=0;i<others.length;i++) await window.NativeContacts.remove(others[i]);
+      await window.NativeContacts.apply([{ action:'upsert', contact:merged }]);
+      contacts = await window.NativeContacts.read();
+    } else {
+      contacts = S.applyActions(contacts, others.map(function(o){ return { action:'delete', id:o.id }; }).concat([{ action:'upsert', contact:merged }]));
+      save();
+    }
+    render();
+    log('已合并 '+others.length+' 条重复联系人');
+    $('btn-dups').click();
+  });
+
+  function boot(){
+    nativeMode = !!(window.NativePlatform && window.NativePlatform !== 'web' && window.NativeContacts);
+    log('运行模式：' + (nativeMode ? '手机原生通讯录' : '浏览器演示(localStorage)'));
+    load();
+  }
+  if (window.NativePlatform === undefined) window.addEventListener('native-ready', boot, { once:true });
+  else boot();
+})();
+</script>
+</body>
+</html>

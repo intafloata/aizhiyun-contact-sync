@@ -1,0 +1,8 @@
+node_modules/
+ios/
+android/
+*.log
+.DS_Store
+package-lock.json
+app/www/core.js
+deploy/

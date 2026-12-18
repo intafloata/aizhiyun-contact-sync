@@ -1,0 +1,48 @@
+name: Build iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Sync web assets
+        run: cp client/core.js app/www/core.js
+
+      - name: Add / sync iOS platform
+        run: |
+          npx cap add ios || true
+          npx cap sync ios
+
+      - name: Add contacts privacy description
+        run: |
+          /usr/libexec/PlistBuddy -c "Add :NSContactsUsageDescription string 需要访问通讯录，用于在两台手机之间做端到端加密同步；通讯录内容不会上传到服务器。" ios/App/App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Set :NSContactsUsageDescription 需要访问通讯录，用于在两台手机之间做端到端加密同步；通讯录内容不会上传到服务器。" ios/App/App/Info.plist || true
+
+      - name: Build unsigned app
+        working-directory: ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO -derivedDataPath build build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qr app-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-unsigned-ipa
+          path: app-unsigned.ipa
+          retention-days: 30

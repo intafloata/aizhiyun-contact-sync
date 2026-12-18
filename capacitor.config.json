@@ -1,0 +1,10 @@
+{
+  "appId": "cn.aimachines.contactsync",
+  "appName": "爱智运通讯录同步",
+  "webDir": "app/www",
+  "bundler": "none",
+  "loggingBehavior": "none",
+  "android": {
+    "allowMixedContent": true
+  }
+}
