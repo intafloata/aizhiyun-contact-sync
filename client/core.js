@@ -257,6 +257,9 @@
   }
 
   // ---------------------------------------------------------------- 端到端加密
+  // 三端统一：AES-256-GCM，密文 = base64( IV(12) || 密文 || tag(16) )
+  // 鸿蒙端 cryptoFramework 的 GCM 输出有两种形态（tag 内嵌或独立 authTag），
+  // 已在 Crypto.ets 中做兼容处理，保证与 Web Crypto 的字节布局一致。
 
   async function deriveKey(room, secret) {
     const material = await crypto.subtle.importKey(
@@ -274,15 +277,17 @@
   async function encryptJSON(key, obj) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const data = utf8(JSON.stringify(obj));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, data));
-    const all = new Uint8Array(iv.length + ct.length);
+    const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, key, data));
+    // Web Crypto 输出已是 密文||tag(16)，与鸿蒙端布局一致
+    const all = new Uint8Array(iv.length + sealed.length);
     all.set(iv, 0);
-    all.set(ct, iv.length);
+    all.set(sealed, iv.length);
     return b64(all);
   }
 
   async function decryptJSON(key, payload) {
     const bytes = unb64(payload);
+    if (bytes.length < 12 + 16) throw new Error('密文长度不足');
     const iv = bytes.slice(0, 12);
     const ct = bytes.slice(12);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, ct);

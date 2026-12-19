@@ -1,0 +1,11 @@
+{
+  "string": [
+    { "name": "app_name", "value": "爱智运通讯录同步" },
+    { "name": "module_desc", "value": "爱智运通讯录同步" },
+    { "name": "EntryAbility_desc", "value": "端到端加密通讯录同步" },
+    { "name": "EntryAbility_label", "value": "爱智运通讯录同步" },
+    { "name": "reason_internet", "value": "连接中继服务器，与另一台手机交换加密的通讯录数据" },
+    { "name": "reason_read_contacts", "value": "读取本机通讯录，与另一台手机比对并同步" },
+    { "name": "reason_write_contacts", "value": "把另一台手机的联系人写入本机通讯录" }
+  ]
+}

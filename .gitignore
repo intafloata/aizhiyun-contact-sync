@@ -6,3 +6,10 @@ android/
 package-lock.json
 app/www/core.js
 deploy/
+harmony/signing/
+harmony/build-profile.json5
+harmony/.hvigor/
+harmony/entry/build/
+harmony/oh_modules/
+harmony/hvigor/
+harmony/entry/oh_modules/

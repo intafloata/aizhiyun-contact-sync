@@ -36,6 +36,29 @@ App 内填写：
 
 转发服务部署脚本与服务器配置保留在本地  目录（含服务器地址与密钥路径），不纳入本仓库。
 
+## 鸿蒙版（HarmonyOS NEXT / 鸿蒙5+）
+
+`harmony/` 是 ArkTS 原生工程（Stage 模型，API 21）：
+
+| 文件 | 说明 |
+|---|---|
+| `entry/src/main/ets/common/Crypto.ets` | PBKDF2 + AES-256-GCM（与三端协议一致） |
+| `entry/src/main/ets/common/SyncCore.ets` | 规范化 / 双向合并 / 墓碑 / 冲突（与 JS 逻辑对齐） |
+| `entry/src/main/ets/common/Contacts.ets` | `@kit.ContactsKit` 通讯录读写 |
+| `entry/src/main/ets/common/Relay.ets` | WebSocket 转发通道客户端 |
+| `entry/src/main/ets/pages/Index.ets` | ArkUI 页面 |
+| `build_hap.py` | 一键构建：调 DevEco 命令行 hvigor 出签名 HAP |
+
+构建（Windows，需本机 `D://HarmonyOS//command-line-tools` 与 JDK17）：
+
+```bash
+cd harmony
+python build_hap.py    # 产物: entry/build/default/outputs/default/entry-default-signed.hap
+```
+
+⚠️ 通讯录权限 `READ/WRITE_CONTACTS` 是受限权限，调试安装需要 **AGC 签发的 apl=system_basic 调试 profile**：
+在 [AppGallery Connect](https://developer.huawei.com/consumer/cn/service/josp/agc/index.html) 创建应用（包名 `cn.aimachines.contactsync`）→ 生成调试 Profile（勾选设备 UDID）→ 下载 `.p7b` 覆盖 `harmony/signing/profile.p7b` → 重新 `python build_hap.py`。仓内 profile 为本地自签模板，仅保证构建链路可跑通。
+
 ## 已知限制
 
 - 同步字段：姓名、电话、邮箱、单位、备注；头像、生日、地址不同步。

@@ -1,0 +1,10 @@
+{
+  "name": "contactsync",
+  "version": "1.0.0",
+  "description": "爱智运通讯录同步（鸿蒙版）",
+  "main": "",
+  "author": "",
+  "license": "",
+  "modelVersion": "6.0.1",
+  "dependencies": {}
+}
